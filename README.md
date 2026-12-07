@@ -15,6 +15,7 @@ A Preferred Play region-aware fork of [srhinos/LayerAnarchy](https://github.com/
 - **Bugfixes:**
   - Temporarily paused LayerSwap hosts (`flag == "p"`) are no longer evicted (`host = false`) from the known-host cache.
   - Ghost cross-region layers created right before a bounce-back are dropped cleanly instead of lingering in the layer dropdown.
+  - AutoLayer channel joins are off by default (`askAutoLayer = false`) and lazy 12s-fallback only when enabled, avoiding 4 refused chat channel slots on login (guild-chat `layer` hosting still works).
 - **Standalone addon package:** Uses `LayerAnarchyOCEDB`, `LayerAnarchyOCE*` frame/binding names, and `/la` (`/lao`, `/layeranarchyoce`). Automatically disables itself if original `LayerAnarchy` is also enabled.
 
 ---

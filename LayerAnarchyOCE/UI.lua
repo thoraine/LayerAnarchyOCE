@@ -74,8 +74,8 @@ local OPTIONS = {
     .. "While On, mismatched-region and bounced hosts are skipped so swaps stick. Off: stay in the group until you press Leave "
     .. "(allows temporary cross-region hops during off-peak hours)." },
   { "Sound when moved", "sound", "Play the ready-check sound whenever you move to another layer." },
-  { "Ask AutoLayer hosts too", "askAutoLayer", "If no one has invited you after 12 seconds, offer an Ask AutoLayer "
-    .. "button. It fills in AutoLayer's request in chat for you to send, since the game doesn't let addons send chat." },
+  { "Ask AutoLayer hosts too", "askAutoLayer", "Off by default on Forever because AutoLayer's channels are refused and "
+    .. "consume chat channel slots until logout. If turned on, only tries joining as a 12-second fallback." },
   { "Lock position", "locked", "Keep the box where it is when you drag it." },
   { "Minimap button", "minimap", "Show a minimap button that shows or hides the box." },
 }

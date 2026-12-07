@@ -9,6 +9,7 @@
 - Host side: skips LayerSwap invites for askers whose `pref` tag differs from your own.
 - Fixed: temporarily paused hosts (`heard ...|p`) no longer lose `host = true` in the known-host book.
 - Fixed: bounced swaps drop their provisional ghost layer instead of leaving a dead cross-region layer in the dropdown.
+- Disabled AutoLayer channel auto-join by default (`askAutoLayer = false`) and made it lazy 12s-fallback only when enabled, saving 4 dead chat channel slots on login while keeping guild-chat `layer` hosting intact.
 - Diagnostics (`/la diag`) now report Preferred Play mode, cached matching/mismatched/bounced host counts, and declined other-region/bounced invites.
 
 ---

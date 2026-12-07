@@ -96,7 +96,7 @@ end
 local onJoined
 
 local function joinOne()
-  if not ready or joined or not (LA.Setting("help") or LA.Setting("askAutoLayer")) then return end
+  if not ready or joined or not LA.Setting("askAutoLayer") then return end
   local name = firstOpen()
   if not name then return end
   joined = true
@@ -119,7 +119,6 @@ local function newDay()
   if ready and table.concat(names, " ") ~= before then
     LA.LeaveChannels(NET.id, keepOne())
     joined = false
-    joinOne()
   end
   local t = C_DateAndTime.GetCurrentCalendarTime()
   LA.After(DAY - (t.hour * HOUR + t.minute * MINUTE) + DAY_SLACK, newDay)
@@ -220,8 +219,7 @@ end
 
 function NET.OnChannels()
   ready = true
-  LA.LeaveChannels(NET.id, keepOne())
-  joinOne()
+  LA.LeaveChannels(NET.id, LA.Setting("askAutoLayer") and keepOne() or {})
 end
 
 function NET.Seen()
@@ -237,9 +235,10 @@ function NET.Seen()
   return most
 end
 
-function NET.Ask() joinOne() end
+function NET.Ask() end
 
 function NET.Fallback()
+  if not LA.Setting("askAutoLayer") then return nil end
   if postTarget() then return true end
   if not C_ChatInfo.InChatMessagingLockdown() then joinOne() end
 end
