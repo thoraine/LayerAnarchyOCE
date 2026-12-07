@@ -581,4 +581,9 @@ function NET.OnHostFailed(_, ask)
   if live(st) and st.ask == ask then progress(st) end
 end
 
+function NET.OnOfferExpired(_, ask)
+  local st = cur
+  if live(st) and st.ask == ask then progress(st) end
+end
+
 LA.RegisterNetwork(NET)

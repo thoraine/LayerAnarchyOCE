@@ -9,7 +9,7 @@ local CODE_PRIME, SALT_PRIME, PW_PRIME, HASH_MUL = 7919, 97, 104729, 31
 local HORDE, ALLIANCE, NEUTRAL, HOUR = 1, 2, 3, 3600
 local JITTER_MIN, JITTER_MAX, JOIN_DEBOUNCE, REJOIN_AFTER, REJOIN_TRIES, REJOIN_GAP = 20, 40, 10, 10, 3, 60
 local ROSTER_FRESH, ROSTER_MAX, ROSTER_WAIT, ROSTER_SETTLE = 300, 300, 8, 2
-local FANOUT, RELAY, KNOWN_FIRST, RELAY_QUEUE_MAX, RANDOM_TRIES = 10, 4, 3, 20, 3
+local FANOUT, RELAY, KNOWN_FIRST, RELAY_QUEUE_MAX, RANDOM_TRIES, MAX_WAVES = 10, 4, 3, 20, 3, 6
 local HR_WAIT, OK_WAIT, A_WINDOW, ANSWER_GAP, Q_GAP, PREF_STAGGER = 12, 30, 60, 60, 60, 4
 local CENSUS_HOST, CENSUS_KEEP, HEARD_KEEP, REACH, PING_GAP = 300, 600, 7200, 3600, 10
 local IN_MAX, IN_WINDOW, QUEUE_MAX, BURST, REFILL = 20, 60, 60, 8, 1.1
@@ -413,14 +413,14 @@ local function onGroupLeft()
 end
 
 local function wave(st)
-  if not live(st) then return false end
+  if not live(st) or st.waves >= MAX_WAVES then return false end
   local me = LA.Me()
   if not validName(me) then return false end
   local room = math.min(FANOUT, sendRoom(Q_TTL))
   if room < 1 then return true end
   local targets = pick(room, st.asked)
   if #targets == 0 then return false end
-  st.lastQ = GetTime()
+  st.waves, st.lastQ = st.waves + 1, GetTime()
   local text = question(1, st.zone, st.nonce, me)
   for _, name in ipairs(targets) do
     local key = LA.NameKey(name)
@@ -573,7 +573,7 @@ end
 
 local function newState(ask)
   local st = {
-    ask = ask, zone = ask.zone, nonce = newNonce(),
+    ask = ask, zone = ask.zone, nonce = newNonce(), waves = 0,
     queue = {}, queued = {}, tried = {}, nonces = {}, asked = {},
   }
   cur = st

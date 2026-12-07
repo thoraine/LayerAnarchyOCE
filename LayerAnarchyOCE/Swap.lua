@@ -6,7 +6,7 @@ LA.Swap = Swap
 local ROUND_EVERY, AUTOLAYER_AFTER, END_AFTER, TARGET_WAIT, SAFETY_CAP = 6, 12, 15, 8, 120
 local JOIN_WAIT, VERDICT_AFTER, GIVE_UP, LEAVE_AFTER, MOVED_BACK_WATCH, SETTLE_MARGIN = 10, 3, 15, 3, 6, 3
 local NOTE_FOR, LATE_FOR, SYSTEM_FRESH, BLOCKED_FLASH, STALE_SWAP, LATE_MOVE, CONFIRM_FOR = 6, 90, 3, 4, 120, 10, 5
-local PREF_GRACE, SLOW_TRANSFER = 0.45, 2.3
+local PREF_GRACE, SLOW_TRANSFER, OFFER_WAIT = 0.45, 2.3, 6
 local INVITE_SOUND_FILE = 567451
 local SHARDING = Enum.PhaseReason.Sharding
 
@@ -163,10 +163,25 @@ local function tryFallback(s, due)
   end
 end
 
+local function clearOffer(s, key)
+  if not (s and s.pendingOffers[key]) then return false end
+  s.pendingOffers[key] = nil
+  s.found = math.max(0, s.found - 1)
+  return true
+end
+
+local function expireOffer(s, key)
+  if cur ~= s or s.hostKey == key then return end
+  if clearOffer(s, key) then
+    LA.Each("OnOfferExpired", s, key)
+    LA.Refresh()
+  end
+end
+
 local function refuse(s, key)
   if s.refused[key] then return end
   s.refused[key] = true
-  if s.offers[key] then s.found = s.found - 1 end
+  clearOffer(s, key)
 end
 
 local function prefillEnded(s, sent)
@@ -258,7 +273,7 @@ local function newAsk(target)
     active = true, phase = "asking", started = t, activeAt = t, phaseAt = t, exhausted = target ~= nil, target = target,
     endAfter = target and TARGET_WAIT or END_AFTER,
     noAnswer = target and ("No Layer " .. target.letter .. " host answered") or "No hosts found",
-    zone = LA.ZoneMapID(), asked = {}, askedCount = 0, offers = {}, refused = {}, found = 0, joins = 0, progress = {},
+    zone = LA.ZoneMapID(), asked = {}, askedCount = 0, offers = {}, pendingOffers = {}, refused = {}, found = 0, joins = 0, progress = {},
     skips = {}, skipped = 0,
   }
   function s.Asked(name)
@@ -272,8 +287,10 @@ local function newAsk(target)
     local key = LA.NameKey(name)
     if not key or s.offers[key] or s.refused[key] then return end
     s.offers[key] = true
+    s.pendingOffers[key] = true
     s.found = s.found + 1
     LA.Stats.Offered(netId, key)
+    LA.After(OFFER_WAIT, expireOffer, s, key)
     touch(s)
     LA.Refresh()
   end
@@ -283,7 +300,7 @@ local function newAsk(target)
   end
   function s.Offered(name)
     local key = LA.NameKey(name)
-    return key ~= nil and s.offers[key] == true and not s.refused[key]
+    return key ~= nil and s.pendingOffers[key] == true and not s.refused[key]
   end
   function s.Progress(netId, waiting, search)
     local p = s.progress[netId] or {}
@@ -579,6 +596,10 @@ local function handled(name, key, friend, cross)
     leftToPlayer = key
   elseif addressed(s, key) or addressed(lateAsk(), key) then
     decline(name, "late")
+    if clearOffer(s, key) then
+      LA.Each("OnOfferExpired", s, key)
+      LA.Refresh()
+    end
     return true
   end
   return false

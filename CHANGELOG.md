@@ -9,6 +9,7 @@
 - Host side: skips LayerSwap invites for askers whose `pref` tag differs from your own.
 - Fixed: temporarily paused hosts (`heard ...|p`) no longer lose `host = true` in the known-host book.
 - Fixed: bounced swaps drop their provisional ghost layer instead of leaving a dead cross-region layer in the dropdown.
+- Fixed: unanswered host offers (e.g. invites rejected by WoW while another host's invite was being checked or declined) now expire after 6 seconds instead of keeping `X found` stuck and hiding the `Search more` button; also capped VoidNet background waves at 6 per swap so dead zones time out cleanly instead of spinning for 2 minutes.
 - Added guild-roster OCE discovery: scans online guildmates in your current zone and sends silent `LayerSwap` addon whispers immediately at swap start (bypassing the 50-player `/who` cap while leaving non-addon manual guild invites untouched).
 - Improved crowded-zone `/who` splitting: when a zone hits the 50-player cap, follow-up searches cycle through your own level bracket (if under 60), `60-60` split by class, non-60 level bands (`1-29`, `30-44`, `45-59`), and whole-zone class slices instead of only single-class whole-zone queries.
 - Added slow-transfer early warning (`>= 2.3s` from join to transfer on an unknown-region host) with a one-click `Keep group` button during the 3s auto-leave countdown, plus a one-click `Stay grouped` button on `Moved back – try again` bounces that turns off Auto-leave and starts a fresh swap.
