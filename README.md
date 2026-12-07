@@ -5,6 +5,7 @@ A Preferred Play region-aware fork of [srhinos/LayerAnarchy](https://github.com/
 ## What's different in LayerAnarchyOCE
 
 - **Auto-leave ON = strict region matching:**
+  - Online guildmates in your current zone are queried immediately via silent `LayerSwap` addon whispers (bypassing the 50-player `/who` cap while leaving manual guild invites untouched).
   - Known mismatched-region hosts (e.g. `1.1`/`1.2` when you're `1.5`) are skipped instead of whispered and declined if they invite you.
   - Previously bounced hosts are remembered across reloads/sessions for 7 days (scoped to your current Preferred Play setting, and cleared automatically if a matching `pref` is later heard).
   - First-time hosts with unknown region wait up to `0.45s` before auto-accept so their accompanying LayerSwap `"pref"` whisper can arrive—catching and declining mismatched hosts before joining or burning your 10/hr zone swap cap.

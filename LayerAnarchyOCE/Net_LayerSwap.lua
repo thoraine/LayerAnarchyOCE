@@ -3,10 +3,10 @@ local _, LA = ...
 local NET = { id = "layerswap", name = "LayerSwap", prefixes = { "LayerSwap" } }
 local PREFIX = NET.prefixes[1]
 local RULES_TAG = "r3"
-local BURST, BURST_GAP, MAX_ASK, REPLY_WINDOW, HOST_RECENT = 8, 1, 49, 4, 3600
+local BURST, BURST_GAP, MAX_ASK, MAX_GUILD_ASK, REPLY_WINDOW, HOST_RECENT = 8, 1, 49, 16, 4, 3600
 local HEARD_GAP, LAYER_ID_MAX, EPOCH_MOD = 10, 24, 100
 local PREF_PAIR = 5
-local WHO_WAIT, WHO_LATE_FOR, WHO_REUSE, WHO_MAX, WHO_GAP = 5, 30, 10, 50, 2.5
+local WHO_WAIT, WHO_LATE_FOR, WHO_REUSE, WHO_MAX, WHO_GAP, GUILD_ROSTER_GAP = 5, 30, 10, 50, 2.5, 60
 local THROTTLED = Enum.SendAddonMessageResult.AddonMessageThrottle
 local WHO_ORIGIN = Enum.SocialWhoOrigin.Social
 local WHO_LISTS = { "LFGWhoListFrame", "FriendsFrame" }
@@ -226,6 +226,48 @@ local function knownHosts(zone)
   for _, list in ipairs({ unknown, otherRegion }) do
     for _, name in ipairs(list) do matched[#matched + 1] = name end
   end
+  return matched
+end
+
+-- Online guildmates in our zone bypass the 50-player /who cap and share our guild's regional pool.
+-- Only silent LayerSwap addon whispers are sent; Swap.wanted still ignores real guild invites unless they offer.
+local function guildInZone(zone)
+  if not (IsInGuild and IsInGuild() and GetNumGuildMembers and GetGuildRosterInfo) then return {} end
+  if C_GuildInfo and C_GuildInfo.GuildRoster and LA.Gate("guild roster", "refresh", GUILD_ROSTER_GAP) then
+    pcall(C_GuildInfo.GuildRoster)
+  end
+  local info = C_Map.GetMapInfo(zone)
+  local zoneName = info and LA.Safe(info.name)
+  if not zoneName or zoneName == "" then return {} end
+  local me, strict = LA.MyKey(), LA.Pref.Strict()
+  local matched, hosts, others, otherRegion, seen = {}, {}, {}, {}, {}
+  local total = LA.Safe(GetNumGuildMembers()) or 0
+  for i = 1, total do
+    local ok, name, _, _, _, _, area, _, _, online = pcall(GetGuildRosterInfo, i)
+    name, area, online = ok and LA.Safe(name) or nil, ok and LA.Safe(area) or nil, ok and LA.Safe(online) or false
+    if online and name and area == zoneName then
+      local key = LA.NameKey(name)
+      if key and key ~= me and not seen[key] and not LA.Offline(key) then
+        seen[key] = true
+        local e = book.entries[key]
+        local status = LA.Pref.Status(key)
+        local bounced = status ~= "match" and LA.Pref.Bounced(key)
+        if status == "mismatch" or bounced then
+          if not strict then otherRegion[#otherRegion + 1] = name end
+        elseif status == "match" then
+          matched[#matched + 1] = name
+        elseif e and e.host then
+          hosts[#hosts + 1] = name
+        else
+          others[#others + 1] = name
+        end
+      end
+    end
+  end
+  for _, list in ipairs({ hosts, others, otherRegion }) do
+    for _, name in ipairs(list) do matched[#matched + 1] = name end
+  end
+  for i = #matched, MAX_GUILD_ASK + 1, -1 do matched[i] = nil end
   return matched
 end
 
@@ -456,6 +498,11 @@ end
 function NET.Ask(_, ask)
   if not ask.zone then return end
   local st = newState(ask)
+  local guildies = guildInZone(st.zone)
+  if #guildies > 0 then
+    LA.Log("guild-ask", #guildies)
+    if enqueue(st, guildies) > 0 then pump(st) end
+  end
   st.searching = true
   LA.Who(st.zone, function(names) searched(st, names) end)
 end
