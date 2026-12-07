@@ -948,7 +948,7 @@ local refreshAt, offBy, offNotice
 
 function LA.Flash(text, notice, seconds, tone)
   flash.text, flash.untilAt, flash.tone = text, GetTime() + (seconds or FLASH_FOR), tone or "fail"
-  flash.notice = notice and { text = notice, tone = "warn" } or nil
+  flash.notice = type(notice) == "table" and notice or (notice and { text = notice, tone = "warn" } or nil)
   LA.Refresh()
 end
 
@@ -1082,7 +1082,7 @@ local function movedBack(at)
   LA.Layers.MovedBack(w.epoch)
   noteMoveBack(at)
   LA.Swap.MovedBack()
-  LA.Flash("Moved back – try again")
+  LA.Flash("Moved back – try again", LA.Swap.MoveBackNotice())
   return true
 end
 

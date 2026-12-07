@@ -6,7 +6,7 @@ LA.Swap = Swap
 local ROUND_EVERY, AUTOLAYER_AFTER, END_AFTER, TARGET_WAIT, SAFETY_CAP = 6, 12, 15, 8, 120
 local JOIN_WAIT, VERDICT_AFTER, GIVE_UP, LEAVE_AFTER, MOVED_BACK_WATCH, SETTLE_MARGIN = 10, 3, 15, 3, 6, 3
 local NOTE_FOR, LATE_FOR, SYSTEM_FRESH, BLOCKED_FLASH, STALE_SWAP, LATE_MOVE, CONFIRM_FOR = 6, 90, 3, 4, 120, 10, 5
-local PREF_GRACE = 0.45
+local PREF_GRACE, SLOW_TRANSFER = 0.45, 2.3
 local INVITE_SOUND_FILE = 567451
 local SHARDING = Enum.PhaseReason.Sharding
 
@@ -31,6 +31,13 @@ local function cancelPrefCheck(s)
   if s and s.prefTimer then
     s.prefTimer:Cancel()
     s.prefTimer = nil
+  end
+end
+
+local function cancelLeave(s)
+  if s and s.leaveTimer then
+    s.leaveTimer:Cancel()
+    s.leaveTimer = nil
   end
 end
 
@@ -93,6 +100,7 @@ local function finish(result, flashText, notice)
   local s = cur
   if not s then return end
   cancelPrefCheck(s)
+  cancelLeave(s)
   s.active, cur = false, nil
   lastAsk, lateUntil = s, GetTime() + LATE_FOR
   LA.After(LATE_FOR, releaseInvites)
@@ -187,9 +195,35 @@ local function searchMore()
   LA.Refresh()
 end
 
+local function keepGroup()
+  local s = cur
+  if not (s and s.phase == "moved") then return end
+  cancelLeave(s)
+  s.leaveAt, s.kept = nil, true
+  LA.Log("swap", "keep group", s.host, LA.Seconds(s.moveLatency))
+  LA.Refresh()
+end
+
+local function stayGroupedRetry()
+  LA.SetSetting("autoLeave", false)
+  LA.SwapClick()
+end
+
 local ASK_BUTTON = { text = "Ask AutoLayer", onClick = askAutoLayer }
 local SEARCH_BUTTON = { text = "Search more", onClick = searchMore }
 local NOTICE = { text = "", tone = "swap", buttons = {} }
+local KEEP_NOTICE = {
+  text = "", tone = "warn",
+  buttons = { { text = "Keep group", onClick = keepGroup, tip = "Cancel auto-leave for this swap so the game doesn't move you back." } },
+}
+local STAY_NOTICE = {
+  text = "Bounced – stay grouped instead?", tone = "warn",
+  buttons = { { text = "Stay grouped", onClick = stayGroupedRetry, tip = "Turn off Auto-leave and swap again so you stay on the host's layer." } },
+}
+
+function Swap.MoveBackNotice()
+  if LA.Setting("autoLeave") then return STAY_NOTICE end
+end
 
 local function retry(why, note)
   local s = cur
@@ -398,6 +432,7 @@ local function askingStatus(s, v)
 end
 
 local function movedStatus(s)
+  if s.kept then return "Moved – staying grouped" end
   if not (LA.Setting("autoLeave") and s.leaveAt) then return "Moved" end
   local wait = s.leaveAt - GetTime()
   local shown = math.max(0, math.ceil(wait))
@@ -422,6 +457,12 @@ function Swap.View(v)
     v.status, v.swapText = "In " .. s.host .. "'s group", "Leave"
   else
     v.status, v.swapText = movedStatus(s), "Leave"
+    if LA.Setting("autoLeave") and s.leaveAt and not s.kept
+      and s.moveLatency and s.moveLatency >= SLOW_TRANSFER
+      and LA.Pref.Status(s.hostKey) ~= "match" then
+      KEEP_NOTICE.text = ("Slow move (%s) – may bounce"):format(LA.Seconds(s.moveLatency))
+      v.notice = KEEP_NOTICE
+    end
   end
   return true
 end
@@ -581,7 +622,7 @@ local function onJoined()
 end
 
 local function leaveAfterMove(s)
-  if cur ~= s or s.phase ~= "moved" or not IsInGroup() then return end
+  if cur ~= s or s.phase ~= "moved" or s.kept or not IsInGroup() then return end
   leave(s, "moved")
 end
 
@@ -602,11 +643,12 @@ end
 
 local function moved(s)
   setPhase(s, "moved")
+  s.moveLatency = s.joinedAt and (GetTime() - s.joinedAt) or nil
   credit(s, "swap")
   LA.WatchMoveBack(s.epochBefore, LEAVE_AFTER + MOVED_BACK_WATCH + SETTLE_MARGIN)
   if LA.Setting("autoLeave") then
     s.leaveAt = GetTime() + LEAVE_AFTER
-    LA.After(LEAVE_AFTER, leaveAfterMove, s)
+    s.leaveTimer = LA.After(LEAVE_AFTER, leaveAfterMove, s)
   end
   LA.Refresh()
 end
@@ -639,6 +681,7 @@ local function onGroupLeft()
   local s = cur
   if not s then return end
   if s.phase == "moved" then
+    cancelLeave(s)
     landed.leftAt = GetTime()
     return finishMoved(s)
   end
