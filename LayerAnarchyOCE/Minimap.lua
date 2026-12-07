@@ -3,17 +3,17 @@ local _, LA = ...
 local MapButton = {}
 LA.MapButton = MapButton
 
-local NAME = "LayerAnarchy"
+local NAME = "LayerAnarchyOCE"
 local Icon = LibStub("LibDBIcon-1.0")
 
 local LAUNCHER = {
   type = "launcher",
-  label = "Layer Anarchy",
-  icon = "Interface\\AddOns\\LayerAnarchy\\Media\\layers",
-  OnClick = function() LayerAnarchy_Toggle() end,
+  label = "Layer Anarchy OCE",
+  icon = "Interface\\AddOns\\LayerAnarchyOCE\\Media\\layers",
+  OnClick = function() LayerAnarchyOCE_Toggle() end,
   OnTooltipShow = function(tip)
     local v = LA.View()
-    tip:AddLine("Layer Anarchy")
+    tip:AddLine("Layer Anarchy OCE")
     tip:AddLine(v.status and (v.label .. " – " .. v.status) or v.label, 0.73, 0.73, 0.71)
   end,
 }

@@ -1,6 +1,19 @@
-# Layer Anarchy
+# Layer Anarchy OCE
 
-## 0.2.6
+## v0.2.6-oce.1
+
+- Forked from upstream `srhinos/LayerAnarchy` v0.2.6 as standalone addon `LayerAnarchyOCE` (`LayerAnarchyOCEDB`, `/la`, `/lao`, `/layeranarchyoce`, conflicts cleanly with original `LayerAnarchy`).
+- Added Preferred Play region-aware filtering tied to **Leave the host's group automatically**:
+  - When Auto-leave is **On**: skips and declines known mismatched-region hosts and persistently remembered bounced hosts (7 days, scoped to your current Preferred Play pair), waits up to `0.45s` on unknown-region invites so LayerSwap's `"pref"` tag can arrive before auto-accepting, and staggers `VoidNet` / `Forever Layer Hop` 4s behind `LayerSwap`.
+  - When Auto-leave is **Off**: relaxes region/bounce blocking and network stagger for temporary cross-region hops during OCE off-peak hours.
+- Host side: skips LayerSwap invites for askers whose `pref` tag differs from your own.
+- Fixed: temporarily paused hosts (`heard ...|p`) no longer lose `host = true` in the known-host book.
+- Fixed: bounced swaps drop their provisional ghost layer instead of leaving a dead cross-region layer in the dropdown.
+- Diagnostics (`/la diag`) now report Preferred Play mode, cached matching/mismatched/bounced host counts, and declined other-region/bounced invites.
+
+---
+
+## 0.2.6 (upstream)
 
 - Fixed: Layer Anarchy filled up your chat channels until the game said "You can only be in 20 channels at a time". A channel the game refuses stays in your list until you log out, and VoidNet's main channel was refused every hour. Layer Anarchy now joins one AutoLayer channel instead of four, VoidNet stays on the backup channel that worked the hour before, and nothing is joined once you're two channels from the game's limit.
 - Fixed: with Gamepad UI on, swapping broke the controller ("tried to call the protected function SetPreferredGamepadInteractTarget()"). Layer Anarchy no longer closes the game's popups then, so you accept the host's invite yourself.

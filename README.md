@@ -1,4 +1,25 @@
-# Layer Anarchy
+# Layer Anarchy OCE
+
+A Preferred Play region-aware fork of [srhinos/LayerAnarchy](https://github.com/srhinos/LayerAnarchy) for WoW Forever, built to prevent cross-region snap-backs (e.g. Oceanic `1.5` accounts getting bounced back after leaving NA `1.1`/`1.2` host groups).
+
+## What's different in LayerAnarchyOCE
+
+- **Auto-leave ON = strict region matching:**
+  - Known mismatched-region hosts (e.g. `1.1`/`1.2` when you're `1.5`) are skipped instead of whispered and declined if they invite you.
+  - Previously bounced hosts are remembered across reloads/sessions for 7 days (scoped to your current Preferred Play setting, and cleared automatically if a matching `pref` is later heard).
+  - First-time hosts with unknown region wait up to `0.45s` before auto-accept so their accompanying LayerSwap `"pref"` whisper can arrive—catching and declining mismatched hosts before joining or burning your 10/hr zone swap cap.
+  - `VoidNet` and `Forever Layer Hop` (which don't carry Preferred Play tags) stagger 4 seconds behind `LayerSwap` so matching-region hosts get first shot, while still serving as fallback.
+- **Auto-leave OFF = off-peak temporary hop mode:**
+  - Unticking **Leave the host's group automatically** relaxes region/bounce filtering and network stagger so you can still borrow a cross-region layer during OCE off-peak hours while staying grouped.
+- **Host-side region matching:** When hosting for others on LayerSwap, asks carrying a mismatched `pref` tag are skipped cleanly (`heard ...|s`) instead of inviting players who will bounce back.
+- **Bugfixes:**
+  - Temporarily paused LayerSwap hosts (`flag == "p"`) are no longer evicted (`host = false`) from the known-host cache.
+  - Ghost cross-region layers created right before a bounce-back are dropped cleanly instead of lingering in the layer dropdown.
+- **Standalone addon package:** Uses `LayerAnarchyOCEDB`, `LayerAnarchyOCE*` frame/binding names, and `/la` (`/lao`, `/layeranarchyoce`). Automatically disables itself if original `LayerAnarchy` is also enabled.
+
+---
+
+## Original Layer Anarchy Overview
 
 ![Layer Anarchy](.github/hero.png)
 

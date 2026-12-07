@@ -5,7 +5,8 @@ LA.Swap = Swap
 
 local ROUND_EVERY, AUTOLAYER_AFTER, END_AFTER, TARGET_WAIT, SAFETY_CAP = 6, 12, 15, 8, 120
 local JOIN_WAIT, VERDICT_AFTER, GIVE_UP, LEAVE_AFTER, MOVED_BACK_WATCH, SETTLE_MARGIN = 10, 3, 15, 3, 6, 3
-local NOTE_FOR, LATE_FOR, SYSTEM_FRESH, BLOCKED_FLASH, STALE_SWAP, LATE_MOVE, BOUNCE_FOR, CONFIRM_FOR = 6, 90, 3, 4, 120, 10, 600, 5
+local NOTE_FOR, LATE_FOR, SYSTEM_FRESH, BLOCKED_FLASH, STALE_SWAP, LATE_MOVE, CONFIRM_FOR = 6, 90, 3, 4, 120, 10, 5
+local PREF_GRACE = 0.45
 local INVITE_SOUND_FILE = 567451
 local SHARDING = Enum.PhaseReason.Sharding
 
@@ -16,18 +17,22 @@ local abandonedAt, removedAt, leftToPlayer
 local function setPhase(s, phase) s.phase, s.phaseAt = phase, GetTime() end
 
 local landed
-local bounced = {}
 
 function Swap.Landed() return landed end
 
--- a host whose move didn't hold would likely move you onto the same layer again
+-- a host whose move didn't hold is likely in another Preferred Play region: remember it across reloads
 function Swap.MovedBack()
   local key = landed and LA.NameKey(landed.host)
-  if key then bounced[key] = GetTime() end
+  if key then LA.Pref.NoteBounce(key) end
   LA.Stats.Note("back")
 end
 
-local function bouncedRecently(key) return bounced[key] ~= nil and GetTime() - bounced[key] < BOUNCE_FOR end
+local function cancelPrefCheck(s)
+  if s and s.prefTimer then
+    s.prefTimer:Cancel()
+    s.prefTimer = nil
+  end
+end
 
 local function leave(s, why)
   s.leaving = true
@@ -87,6 +92,7 @@ end
 local function finish(result, flashText, notice)
   local s = cur
   if not s then return end
+  cancelPrefCheck(s)
   s.active, cur = false, nil
   lastAsk, lateUntil = s, GetTime() + LATE_FOR
   LA.After(LATE_FOR, releaseInvites)
@@ -188,6 +194,7 @@ local NOTICE = { text = "", tone = "swap", buttons = {} }
 local function retry(why, note)
   local s = cur
   if not s then return end
+  cancelPrefCheck(s)
   if s.hostKey then
     refuse(s, s.hostKey)
     LA.Each("OnHostFailed", s, why, s.host)
@@ -307,7 +314,7 @@ function Swap.Stop()
   if not s then return end
   local phase = s.phase
   finish(phase == "moved" and "moved" or "stopped")
-  if phase == "invited" then
+  if phase == "invited" or phase == "checking" then
     if not hidePopup(false) then pcall(DeclineGroup) end
   elseif phase == "joining" and not IsInGroup() then
     abandonedAt = GetTime()
@@ -405,6 +412,8 @@ function Swap.View(v)
   local phase = s.phase
   if phase == "asking" then
     askingStatus(s, v)
+  elseif phase == "checking" then
+    v.status = "Checking " .. s.host
   elseif phase == "invited" then
     v.status = "Invite from " .. s.host
   elseif phase == "joining" then
@@ -451,21 +460,51 @@ local function wanted(s, key, friend)
   return not friend and (s.asked[key] or (s.anyUntil and GetTime() < s.anyUntil))
 end
 
+local function acceptNow(s)
+  cancelPrefCheck(s)
+  LA.Stats.Note("invite")
+  pcall(AcceptGroup)
+  hidePopup(true)
+  setPhase(s, "joining")
+  LA.After(JOIN_WAIT, checkJoin, s, s.phaseAt)
+  LA.Refresh()
+end
+
+local function commitTake(s, phaseAt)
+  if cur ~= s or s.phase ~= "checking" or s.phaseAt ~= phaseAt then return end
+  s.prefTimer = nil
+  acceptNow(s)
+end
+
+function Swap.OnHostPref(key, pair)
+  local s = cur
+  if not (s and s.phase == "checking" and s.hostKey == key) then return end
+  cancelPrefCheck(s)
+  if LA.Pref.Strict() and LA.Pref.Match(pair) == false then
+    decline(s.host, "other region")
+    return retry("region", "Other region – retrying")
+  end
+  acceptNow(s)
+end
+
 local function take(s, name, key, crossShard)
   s.host, s.hostKey, s.crossShard, leftToPlayer = name, key, crossShard, nil
   LA.ExpectGroupLines()
-  LA.Stats.Note("invite")
   local auto = LA.Setting("auto") and not InputUtil.IsGamepadUIEnabled()
-  if auto then
-    pcall(AcceptGroup)
-    hidePopup(true)
-    setPhase(s, "joining")
-    LA.After(JOIN_WAIT, checkJoin, s, s.phaseAt)
-  else
-    setPhase(s, "invited")
-  end
   LA.ClearPrefill()
-  LA.Refresh()
+  if auto then
+    if LA.Pref.Strict() and LA.Pref.Own() and LA.Pref.Status(key) == "unknown" then
+      setPhase(s, "checking")
+      s.prefTimer = LA.After(PREF_GRACE, commitTake, s, s.phaseAt)
+      LA.Refresh()
+    else
+      acceptNow(s)
+    end
+  else
+    LA.Stats.Note("invite")
+    setPhase(s, "invited")
+    LA.Refresh()
+  end
   return auto
 end
 
@@ -478,10 +517,20 @@ local function handled(name, key, friend, cross)
       LA.Each("OnHostFailed", s, "same", name)
       return true
     end
-    if bouncedRecently(key) then
-      decline(name, "moved back")
-      refuse(s, key)
-      return true
+    if LA.Pref.Strict() then
+      local status = LA.Pref.Status(key)
+      if status == "mismatch" then
+        decline(name, "other region")
+        refuse(s, key)
+        LA.Each("OnHostFailed", s, "region", name)
+        return true
+      end
+      if status ~= "match" and LA.Pref.Bounced(key) then
+        decline(name, "moved back")
+        refuse(s, key)
+        LA.Each("OnHostFailed", s, "bounced", name)
+        return true
+      end
     end
     return take(s, name, key, cross == true)
   end
@@ -504,9 +553,14 @@ local function onInvite(_, name, _, _, _, _, isCrossShard, _, inviterGUID)
   if not ours then ring() end
 end
 
-local function onInviteCancelled() if cur and cur.phase == "invited" then retry("ended") end end
+local function onInviteCancelled()
+  if cur and (cur.phase == "invited" or cur.phase == "checking") then
+    cancelPrefCheck(cur)
+    retry("ended")
+  end
+end
 
-local function awaitingJoin(s) return s.phase == "joining" or s.phase == "invited" end
+local function awaitingJoin(s) return s.phase == "joining" or s.phase == "invited" or s.phase == "checking" end
 
 local function onJoined()
   local s = cur
@@ -516,6 +570,7 @@ local function onJoined()
     return
   end
   if not awaitingJoin(s) or not IsInGroup() then return end
+  cancelPrefCheck(s)
   setPhase(s, "joined")
   local unit = LA.UnitFor(s.hostKey)
   s.joinedAt, s.hostPhase, s.leaving = GetTime(), unit and LA.PhaseOf(unit), false

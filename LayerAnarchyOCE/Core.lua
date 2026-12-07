@@ -1,14 +1,14 @@
 local ADDON, LA = ...
 LA.VERSION = C_AddOns.GetAddOnMetadata(ADDON, "Version")
 
-local TITLE = "|cffe8cc6aLayer Anarchy|r"
+local TITLE = "|cffe8cc6aLayer Anarchy OCE|r"
 local DEFAULTS = {
   help = true, hostWhileFlying = true, hostWhileQueued = false, auto = true, autoLeave = true, sound = false, askAutoLayer = true, invitesPerHour = 0,
   locked = false, scale = 1, opacity = 1, minimized = false, hidden = false, statsWindow = "hour", minimap = false,
 }
 local UNDEFAULTED = { point = true }
 local OTHERS = {
-  "LayerSwap", "BuloLayerForever", "ForeverLayers", "AutoLayer", "LayerHopForAutoLayer",
+  "LayerAnarchy", "LayerSwap", "BuloLayerForever", "ForeverLayers", "AutoLayer", "LayerHopForAutoLayer",
   "ForeverLayerHop", "VoidLayer", "VoidSweep", "VoidQuest", "VoidGather", "VoidBounty", "VoidDungeon", "VoidMap", "VoidHonor",
   "ChangeLayer", "LayerHop", "MerrinxUI_LayerHop", "Meshly", "MyLayerTracker",
 }
@@ -1207,8 +1207,8 @@ end
 local function onAddonLoaded(_, name)
   if name ~= ADDON then return end
   LA.Off("ADDON_LOADED", onAddonLoaded)
-  LayerAnarchyDB = LayerAnarchyDB or {}
-  local db = LayerAnarchyDB
+  LayerAnarchyOCEDB = LayerAnarchyOCEDB or {}
+  local db = LayerAnarchyOCEDB
   db.settings, db.nets, db.chars, db.channels = db.settings or {}, db.nets or {}, db.chars or {}, db.channels or {}
   if db.diagFor ~= LA.VERSION then db.diagFor, db.log, db.logAt, db.tallies, db.backs = LA.VERSION, nil, nil, nil, nil end
   db.log, db.tallies, db.backs = db.log or {}, db.tallies or {}, db.backs or {}
@@ -1216,6 +1216,7 @@ local function onAddonLoaded(_, name)
   db.version = #MIGRATE
   sweepSettings(db.settings)
   LA.db = db
+  if LA.Pref then LA.Pref.Init() end
 end
 
 local function charRecord(guid, name)
@@ -1233,16 +1234,16 @@ LA.On("PLAYER_LOGIN", function()
   start()
 end)
 
-BINDING_HEADER_LAYERANARCHY = "Layer Anarchy"
-BINDING_NAME_LAYERANARCHY_SWAP = "Swap layer"
-BINDING_NAME_LAYERANARCHY_TOGGLE = "Show or hide"
-BINDING_NAME_LAYERANARCHY_FOCUS = "Controller focus"
+BINDING_HEADER_LAYERANARCHYOCE = "Layer Anarchy OCE"
+BINDING_NAME_LAYERANARCHYOCE_SWAP = "Swap layer"
+BINDING_NAME_LAYERANARCHYOCE_TOGGLE = "Show or hide"
+BINDING_NAME_LAYERANARCHYOCE_FOCUS = "Controller focus"
 
-function LayerAnarchy_Swap() LA.SwapClick() end
+function LayerAnarchyOCE_Swap() LA.SwapClick() end
 
-function LayerAnarchy_Toggle() LA.ToggleSetting("hidden") end
+function LayerAnarchyOCE_Toggle() LA.ToggleSetting("hidden") end
 
-function LayerAnarchy_Focus() LA.UI.Focus() end
+function LayerAnarchyOCE_Focus() LA.UI.Focus() end
 
 local function missingApis()
   local missing = {}
@@ -1318,9 +1319,10 @@ local function diagLines()
   local version, build = GetBuildInfo()
   local window = LA.Setting("statsWindow") == "session" and "this session" or "last hour"
   local lines = {
-    ("Layer Anarchy %s · game %s.%s · %s · %s (%s)"):format(LA.VERSION, version, build, GetLocale(), GetZoneText(), tostring(LA.ZoneMapID())),
+    ("Layer Anarchy OCE %s · game %s.%s · %s · %s (%s)"):format(LA.VERSION, version, build, GetLocale(), GetZoneText(), tostring(LA.ZoneMapID())),
     ("%s · %s · addon chat %s"):format(v.label, v.status,
       C_ChatInfo.AreOutgoingAddonChatMessagesRestricted() and "blocked" or "allowed"),
+    "Preferred play: " .. LA.Pref.Summary(),
     "",
     "Changed settings: " .. settingsText(),
     "",
@@ -1333,8 +1335,8 @@ local function diagLines()
   appendAll(lines, { "Channels: " .. channelsText(), "" })
   LA.Limit.Report(lines)
   appendAll(lines, {
-    ("Swaps, %s: %d held of %d moves (%d moved back) · avg %s · best %s · invites taken %d, same layer %d, late %d"):format(
-      window, st.swaps, st.moves, st.backs, LA.Seconds(st.avg), LA.Seconds(st.best), st.taken, st.same, st.late),
+    ("Swaps, %s: %d held of %d moves (%d moved back) · avg %s · best %s · invites taken %d, same layer %d, other region %d, bounced %d, late %d"):format(
+      window, st.swaps, st.moves, st.backs, LA.Seconds(st.avg), LA.Seconds(st.best), st.taken, st.same, st.region, st.bounced, st.late),
     "Hosted: " .. tallies("host.") .. " · flying: " .. tallies("fly."),
   })
   local counted = countsText()
@@ -1382,7 +1384,7 @@ end
 local function setHost(on) return function() LA.SetSetting("help", on) end end
 
 local COMMANDS = {
-  swap = LayerAnarchy_Swap, focus = LayerAnarchy_Focus,
+  swap = LayerAnarchyOCE_Swap, focus = LayerAnarchyOCE_Focus,
   ["host on"] = setHost(true), ["host off"] = setHost(false),
   diag = LA.ShowDiag, ["diag perf"] = printPerf,
 }
@@ -1396,11 +1398,12 @@ local function printCommands()
   LA.Print("/la, /la " .. table.concat(names, ", /la "))
 end
 
-SLASH_LAYERANARCHY1 = "/la"
-SLASH_LAYERANARCHY2 = "/layeranarchy"
-SlashCmdList.LAYERANARCHY = function(msg)
+SLASH_LAYERANARCHYOCE1 = "/la"
+SLASH_LAYERANARCHYOCE2 = "/lao"
+SLASH_LAYERANARCHYOCE3 = "/layeranarchyoce"
+SlashCmdList.LAYERANARCHYOCE = function(msg)
   local text = msg:lower():match("^%s*(.-)%s*$")
   if text ~= "" then return (COMMANDS[text] or printCommands)() end
-  LayerAnarchy_Toggle()
+  LayerAnarchyOCE_Toggle()
   if LA.Setting("hidden") then LA.Print("hidden – /la to show") end
 end

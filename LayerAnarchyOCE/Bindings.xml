@@ -1,0 +1,11 @@
+<Bindings>
+	<Binding name="LAYERANARCHYOCE_SWAP" header="LAYERANARCHYOCE" category="BINDING_HEADER_LAYERANARCHYOCE">
+		LayerAnarchyOCE_Swap()
+	</Binding>
+	<Binding name="LAYERANARCHYOCE_TOGGLE" category="BINDING_HEADER_LAYERANARCHYOCE">
+		LayerAnarchyOCE_Toggle()
+	</Binding>
+	<Binding name="LAYERANARCHYOCE_FOCUS" category="BINDING_HEADER_LAYERANARCHYOCE">
+		LayerAnarchyOCE_Focus()
+	</Binding>
+</Bindings>

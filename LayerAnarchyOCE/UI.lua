@@ -4,7 +4,7 @@ local UI = { Settings = {} }
 LA.UI = UI
 
 local WHITE = "Interface\\Buttons\\WHITE8x8"
-local MEDIA = "Interface\\AddOns\\LayerAnarchy\\Media\\"
+local MEDIA = "Interface\\AddOns\\LayerAnarchyOCE\\Media\\"
 local ICON = { layers = MEDIA .. "layers", cog = MEDIA .. "cog", minus = MEDIA .. "minus" }
 local LATIN = { enUS = true, enGB = true, deDE = true, frFR = true, esES = true, esMX = true, ptBR = true, itIT = true }
 local FONT = STANDARD_TEXT_FONT
@@ -34,11 +34,11 @@ local SIZE = {
   note = 12, hud = 13, stat = 11, caption = 9, seg = 10, chevron = 11, back = 11, layer = 11, layerSub = 10, report = 11,
 }
 local LIST = {
-  NAME = "LayerAnarchyLayers", W = 176, ROW_H = 34, ROW_TOP = 5, WHEN_TOP = 6, LINE_GAP = 3,
+  NAME = "LayerAnarchyOCELayers", W = 176, ROW_H = 34, ROW_TOP = 5, WHEN_TOP = 6, LINE_GAP = 3,
   CHEVRON_W = 5, CHEVRON_GAP = 4, BACK_GAP = 2, TITLE_PAD = 3, TICK = 1, READY = "|cff5fd88a", WAIT = "|cfff0a64a",
 }
 local REPORT = {
-  NAME = "LayerAnarchyReport", FONT = "LayerAnarchyReportFont", TITLE = "Layer Anarchy diag", HINT = "Ctrl+C copies",
+  NAME = "LayerAnarchyOCEReport", FONT = "LayerAnarchyOCEReportFont", TITLE = "Layer Anarchy OCE diag", HINT = "Ctrl+C copies",
   W = 460, TEXT_H = 300, PAD = 6, BAR_GAP = 4, BUTTON_GAP = 6,
 }
 local CROSS, PLUS = { 45, -45 }, { 0, 90 }
@@ -70,8 +70,9 @@ local OPTIONS = {
     .. "battleground. A guest joining your group can drop you from the queue." },
   { "Accept invites automatically", "auto", "During a swap, accept the host's invite for you. Off: the game's invite "
     .. "popup appears and you accept it yourself. With Gamepad UI on, you always accept it yourself." },
-  { "Leave the host's group automatically", "autoLeave", "Leave the host's group 3 seconds after you're moved. Off: you "
-    .. "stay in the group until you press Leave." },
+  { "Leave the host's group automatically", "autoLeave", "Leave the host's group 3 seconds after you're moved. "
+    .. "While On, mismatched-region and bounced hosts are skipped so swaps stick. Off: stay in the group until you press Leave "
+    .. "(allows temporary cross-region hops during off-peak hours)." },
   { "Sound when moved", "sound", "Play the ready-check sound whenever you move to another layer." },
   { "Ask AutoLayer hosts too", "askAutoLayer", "If no one has invited you after 12 seconds, offer an Ask AutoLayer "
     .. "button. It fills in AutoLayer's request in chat for you to send, since the game doesn't let addons send chat." },
@@ -512,7 +513,7 @@ local function fitDrawer(d, bodyH)
 end
 
 local function buildOptions()
-  local d = drawer("LayerAnarchyOptions", "Options", drawerHidden)
+  local d = drawer("LayerAnarchyOCEOptions", "Options", drawerHidden)
   drawers.options = d
   local list = d.body
   for i, o in ipairs(OPTIONS) do optionRow(list, i, o[1], o[2], o[3]) end
@@ -730,7 +731,7 @@ local function syncNetwork()
 end
 
 local function buildNetwork()
-  local d = drawer("LayerAnarchyNetwork", "Network", drawerHidden)
+  local d = drawer("LayerAnarchyOCENetwork", "Network", drawerHidden)
   drawers.network = d
   segment(d.head, d.close)
   local y = buildTable(d.body)
@@ -894,7 +895,7 @@ local function buildNote()
 end
 
 local function buildBox()
-  box = CreateFrame("Frame", "LayerAnarchyBox", root)
+  box = CreateFrame("Frame", "LayerAnarchyOCEBox", root)
   box:SetSize(W, BASE_H)
   draggable(box)
   skin(box, C.bg, BORDER.neutral)

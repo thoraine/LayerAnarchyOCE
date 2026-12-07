@@ -7,7 +7,7 @@ local WIRE = "0.1.3"
 local VERSION = "0.2.1"
 local LIVE, PEERS_MAX, LOAD_WINDOW, GUILD_HI_GAP = 180, 300, 60, 120
 local OFFER_WINDOW, OFFER_TTL, OFFER_KEEP = 2.5, 25, 30
-local REPLY_WAIT, INVITE_WAIT, MAX_TRIES, LQ_MAX = 5, 25, 3, 8
+local REPLY_WAIT, INVITE_WAIT, MAX_TRIES, LQ_MAX, PREF_STAGGER = 5, 25, 3, 8, 4
 local WP_GAP, GQ_GAP, CQ_GAP, DISCOVER_GAP, DR_GAP = 2, 3, 10, 20, 3
 local MSG_MAX, CID_TAG, ID_MIN, ID_MAX = 255, "|CID=", 10000, 99999
 local LANGS = { en = true, pt = true, es = true, de = true, fr = true, ko = true, zh = true, ja = true, ru = true }
@@ -136,7 +136,8 @@ local function avoided(key) return avoid[key] == LA.LayerEpoch() end
 
 local function candidate(st, key, p, t, hostsOnly)
   return p.n and p.m and p.k and t - p.t <= LIVE and not st.tried[key] and (not hostsOnly or p.h == 1)
-    and not avoided(key) and LA.ZoneOf(p.m) == st.zone and (not st.only or st.only[key])
+    and not avoided(key) and not (LA.Pref.Strict() and LA.Pref.Blocked(key))
+    and LA.ZoneOf(p.m) == st.zone and (not st.only or st.only[key])
 end
 
 local function pick(st, hostsOnly)
@@ -195,7 +196,7 @@ local function broadcastLQ(st)
 end
 
 nextStep = function(st)
-  if not live(st) or st.req or st.waiting or st.tries >= MAX_TRIES then return end
+  if not live(st) or st.delayed or st.req or st.waiting or st.tries >= MAX_TRIES then return end
   local best, bo = bestOffer(st)
   if best then return tryHost(st, best, bo) end
   local hosts = pick(st, not st.only)
@@ -381,9 +382,21 @@ local function newState(ask)
   return cur
 end
 
+local function startDelayed(st)
+  if not live(st) then return end
+  st.delayed = nil
+  if st.ask.phase == "asking" then nextStep(st) end
+end
+
 function NET.Ask(_, ask)
   if not ask.zone then return end
-  nextStep(newState(ask))
+  local st = newState(ask)
+  if LA.Pref.Strict() and LA.Pref.Own() then
+    st.delayed = true
+    LA.After(PREF_STAGGER, startDelayed, st)
+    return
+  end
+  nextStep(st)
 end
 
 function NET.Target(_, ask, names)

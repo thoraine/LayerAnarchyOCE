@@ -5,7 +5,7 @@ local PREFIX = NET.prefixes[1]
 local RULES_TAG = "r3"
 local BURST, BURST_GAP, MAX_ASK, REPLY_WINDOW, HOST_RECENT = 8, 1, 49, 4, 3600
 local HEARD_GAP, LAYER_ID_MAX, EPOCH_MOD = 10, 24, 100
-local PREF_PAIR, PREF_KEEP, PREF_MAX = 5, 7 * 86400, 9999
+local PREF_PAIR = 5
 local WHO_WAIT, WHO_LATE_FOR, WHO_REUSE, WHO_MAX, WHO_GAP = 5, 30, 10, 50, 2.5
 local THROTTLED = Enum.SendAddonMessageResult.AddonMessageThrottle
 local WHO_ORIGIN = Enum.SocialWhoOrigin.Social
@@ -163,29 +163,8 @@ local function whisper(text, target) return LA.SendAddon(PREFIX, text, "WHISPER"
 
 -- Outside a group the game places a player by the account's Preferred Play language and location, and players whose
 -- setting differed from their host's were moved back after leaving (LayerSwap 1.14.70): asks carry ours, hosts answer
--- with theirs, and hosts that match are asked first
-local prefRequested, prefLogged
-
-local function whole(v) return type(v) == "number" and v >= 0 and v <= PREF_MAX and v % 1 == 0 end
-
-local function ownPref()
-  local loaded, lang, loc = C_AccountServices.GetPreferredPlaySettings()
-  loaded, lang, loc = LA.Safe(loaded), LA.Safe(lang), LA.Safe(loc)
-  if loaded == true and whole(lang) and whole(loc) then
-    local pair = ("%d.%d"):format(lang, loc)
-    if not prefLogged then
-      prefLogged = true
-      LA.Log(NET.id, "pref", pair)
-    end
-    return pair
-  end
-  if not prefRequested then
-    prefRequested = true
-    pcall(C_AccountServices.RequestPreferredPlaySettings)
-  end
-end
-
-local function samePref(e, mine, now) return mine ~= nil and e.pref == mine and now - (e.prefAt or 0) <= PREF_KEEP end
+-- with theirs, matching hosts are asked first, and known-mismatched/bounced hosts are skipped when autoLeave is on
+local function ownPref() return LA.Pref.Own() end
 
 local function parseTag(text)
   local body = text:match("<LS([^<>]*)>")
@@ -200,18 +179,26 @@ local function parseTag(text)
 end
 
 local function hostsFirst(names)
-  local mine, now = cur and cur.pref, time()
-  local matched, hosts, rest, seen = {}, {}, {}, {}
+  local strict = LA.Pref.Strict()
+  local matched, hosts, rest, otherRegion, seen = {}, {}, {}, {}, {}
   for _, name in ipairs(names) do
     local key = LA.NameKey(name)
     if key and not seen[key] then
       seen[key] = true
       local e = book.entries[key]
-      local list = not (e and e.host) and rest or samePref(e, mine, now) and matched or hosts
-      list[#list + 1] = name
+      local status = LA.Pref.Status(key)
+      local bounced = status ~= "match" and LA.Pref.Bounced(key)
+      if status == "mismatch" or bounced then
+        if not strict then otherRegion[#otherRegion + 1] = name end
+      elseif e and e.host then
+        local list = status == "match" and matched or hosts
+        list[#list + 1] = name
+      else
+        rest[#rest + 1] = name
+      end
     end
   end
-  for _, list in ipairs({ hosts, rest }) do
+  for _, list in ipairs({ hosts, rest, otherRegion }) do
     for _, name in ipairs(list) do matched[#matched + 1] = name end
   end
   for i = #matched, MAX_ASK + 1, -1 do matched[i] = nil end
@@ -219,17 +206,27 @@ local function hostsFirst(names)
 end
 
 local function knownHosts(zone)
-  local now = time()
+  local now, strict = time(), LA.Pref.Strict()
   local hosts = book:List(function(e, key)
     return e.host and e.zone == zone and now - e.at < HOST_RECENT and not LA.Offline(key)
   end)
-  local mine, names, others = ownPref(), {}, {}
+  local matched, unknown, otherRegion = {}, {}, {}
   for _, e in ipairs(hosts) do
-    local list = samePref(e, mine, now) and names or others
-    list[#list + 1] = e.name
+    local key = LA.NameKey(e.name)
+    local status = LA.Pref.Status(key)
+    local bounced = status ~= "match" and LA.Pref.Bounced(key)
+    if status == "match" then
+      matched[#matched + 1] = e.name
+    elseif status == "mismatch" or bounced then
+      if not strict then otherRegion[#otherRegion + 1] = e.name end
+    else
+      unknown[#unknown + 1] = e.name
+    end
   end
-  for _, name in ipairs(others) do names[#names + 1] = name end
-  return names
+  for _, list in ipairs({ unknown, otherRegion }) do
+    for _, name in ipairs(list) do matched[#matched + 1] = name end
+  end
+  return matched
 end
 
 local function position(zone)
@@ -332,7 +329,17 @@ local function onHeard(sender, key, asker, layer, zone, flag)
   if not LA.IsMe(asker) then return end
   zone = tonumber(zone)
   local real = #layer <= LAYER_ID_MAX and layer:match("^%d+%-%d+$") ~= nil
-  book:Remember(sender, { zone = zone, host = real and (flag == "h" or flag == "s") })
+  -- preserve host = true on temporary pauses ("p"); only explicit host-off ("o") or invalid layer clears it
+  local prev = book.entries[key]
+  local isHost
+  if not real or flag == "o" then
+    isHost = false
+  elseif flag == "h" or flag == "s" then
+    isHost = true
+  else
+    isHost = prev and prev.host or false
+  end
+  book:Remember(sender, { zone = zone, host = isHost })
   LA.Layers.Reading(sender, real and layer or nil, zone)
   local st = cur
   if not (real and live(st)) then return end
@@ -373,14 +380,17 @@ local function hostAsk(text, sender, key)
   if not (tag and tag.zone) then return end
   local ok, why = LA.Host.Can(sender, tag.zone)
   if not ok then return heard(sender, key, NOT_NOW[why] or "p") end
+  local mine = ownPref()
+  if tag.pref and mine and tag.pref ~= mine then
+    return heard(sender, key, "s")
+  end
   if skipsUs(tag) then
     if tag.nots[1] == ourId() then whisper("same", sender) end
     return heard(sender, key, "s")
   end
   heard(sender, key, "h", true)
   if not LA.Host.Invite(sender, NET.id) then return heard(sender, key, "p", true) end
-  local mine = tag.pref and ownPref()
-  if mine then whisper("pref " .. mine, sender) end
+  if tag.pref and mine then whisper("pref " .. mine, sender) end
 end
 
 -- a host's pair counts only next to its invite, within PREF_PAIR in either order, while our ask is out
@@ -388,8 +398,10 @@ local prefHeard, prefInvited = {}, {}
 
 local function creditPref(key, name, pair)
   local st = cur
-  if not (live(st) and st.pref and st.ask.asked[key]) then return end
+  if not (live(st) and st.pref and (st.ask.asked[key] or st.ask.hostKey == key)) then return end
   book:Remember(name, { host = true, zone = st.zone, pref = pair, prefAt = time() })
+  LA.Pref.Remember(key, pair)
+  LA.Swap.OnHostPref(key, pair)
 end
 
 local function onPref(sender, key, pair)

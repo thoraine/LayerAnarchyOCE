@@ -372,8 +372,13 @@ end
 function Layers.MovedBack(epoch)
   local z = here
   if not z then return end
-  stale = leave(z, true)
+  local ghost = z.rec
   local back = last and last.epoch == epoch and alive(z, last.rec)
+  stale = leave(z, true)
+  if ghost and ghost ~= back then
+    drop(z, ghost)
+    if stale == ghost then stale = nil end
+  end
   arrive(z, back or newRecord(z))
   sweepSoon(BLINK_AFTER)
 end

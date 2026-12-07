@@ -10,7 +10,7 @@ local HORDE, ALLIANCE, NEUTRAL, HOUR = 1, 2, 3, 3600
 local JITTER_MIN, JITTER_MAX, JOIN_DEBOUNCE, REJOIN_AFTER, REJOIN_TRIES, REJOIN_GAP = 20, 40, 10, 10, 3, 60
 local ROSTER_FRESH, ROSTER_MAX, ROSTER_WAIT, ROSTER_SETTLE = 300, 300, 8, 2
 local FANOUT, RELAY, KNOWN_FIRST, RELAY_QUEUE_MAX, RANDOM_TRIES = 10, 4, 3, 20, 3
-local HR_WAIT, OK_WAIT, A_WINDOW, ANSWER_GAP, Q_GAP = 12, 30, 60, 60, 60
+local HR_WAIT, OK_WAIT, A_WINDOW, ANSWER_GAP, Q_GAP, PREF_STAGGER = 12, 30, 60, 60, 60, 4
 local CENSUS_HOST, CENSUS_KEEP, HEARD_KEEP, REACH, PING_GAP = 300, 600, 7200, 3600, 10
 local IN_MAX, IN_WINDOW, QUEUE_MAX, BURST, REFILL = 20, 60, 60, 8, 1.1
 local Q_TTL, RELAY_TTL, A_TTL, H_TTL = 15, 6, 6, 10
@@ -136,23 +136,25 @@ local function reachable(key, t)
   return roster.keys[key] ~= nil or (h ~= nil and t - h.t < REACH)
 end
 
+local function usable(key, me, used, exclude, t, strict)
+  if key == me or used[key] or exclude[key] then return false end
+  if strict and LA.Pref.Blocked(key) then return false end
+  if not LA.Gate("voidnet ask", key, Q_GAP, true) or not reachable(key, t) then return false end
+  used[key] = true
+  return true
+end
+
 local function pick(n, exclude)
-  local t, me = GetTime(), LA.MyKey()
+  local t, me, strict = GetTime(), LA.MyKey(), LA.Pref.Strict()
   local used, hosts, known, strangers = {}, {}, {}, {}
-  local function usable(key)
-    if key == me or used[key] or exclude[key] then return false end
-    if not LA.Gate("voidnet ask", key, Q_GAP, true) or not reachable(key, t) then return false end
-    used[key] = true
-    return true
-  end
   for key, e in pairs(book.entries) do
-    if usable(key) then hosts[#hosts + 1] = roster.keys[key] or e.name end
+    if usable(key, me, used, exclude, t, strict) then hosts[#hosts + 1] = roster.keys[key] or e.name end
   end
   for key, h in pairs(heard) do
-    if usable(key) then known[#known + 1] = h.name end
+    if usable(key, me, used, exclude, t, strict) then known[#known + 1] = h.name end
   end
   for i, name in ipairs(roster.names) do
-    if usable(roster.keyList[i]) then strangers[#strangers + 1] = name end
+    if usable(roster.keyList[i], me, used, exclude, t, strict) then strangers[#strangers + 1] = name end
   end
   shuffle(hosts)
   shuffle(known)
@@ -363,6 +365,7 @@ end
 local function freshHost(st, key, t)
   local c = census[key]
   return not st.tried[key] and c ~= nil and c.zone == st.zone and t - c.t <= CENSUS_HOST and not LA.Offline(key)
+    and not (LA.Pref.Strict() and LA.Pref.Blocked(key))
 end
 
 local function tryNext()
@@ -400,8 +403,13 @@ end
 
 local function onGroupLeft()
   local st = cur
-  if not st then return end
-  if st.try then check(st, st.try) else tryNext() end
+  if not st or st.delayed then return end
+  if st.try then
+    check(st, st.try)
+  else
+    tryNext()
+    if not st.lastQ and st.ask.phase == "asking" then wave(st) end
+  end
 end
 
 local function wave(st)
@@ -456,6 +464,7 @@ local function onA(text, sender, key)
   if zone ~= st.zone or not st.lastQ or GetTime() - st.lastQ > A_WINDOW then return end
   census[key] = { name = sender, zone = zone, pair = p, t = GetTime() }
   book:Remember(sender)
+  if LA.Pref.Strict() and LA.Pref.Blocked(key) then return end
   enqueue(st, key)
   tryNext()
 end
@@ -571,17 +580,31 @@ local function newState(ask)
   return st
 end
 
+local function startAsk(st)
+  if not live(st) then return end
+  st.delayed = nil
+  local t = GetTime()
+  for key, c in pairs(census) do
+    if c.zone == st.zone and t - c.t <= CENSUS_HOST and not (LA.Pref.Strict() and LA.Pref.Blocked(key)) then
+      enqueue(st, key)
+    end
+  end
+  if st.ask.phase ~= "asking" then return end
+  tryNext()
+  wave(st)
+  if t - roster.at > ROSTER_FRESH then readRoster(function(ok) if ok then wave(st) end end) end
+end
+
 function NET.Ask(_, ask)
   local zone = ask.zone
   if not zone then return end
   local st = newState(ask)
-  local t = GetTime()
-  for key, c in pairs(census) do
-    if c.zone == zone and t - c.t <= CENSUS_HOST then enqueue(st, key) end
+  if LA.Pref.Strict() and LA.Pref.Own() then
+    st.delayed = true
+    LA.After(PREF_STAGGER, startAsk, st)
+    return
   end
-  tryNext()
-  wave(st)
-  if t - roster.at > ROSTER_FRESH then readRoster(function(ok) if ok then wave(st) end end) end
+  startAsk(st)
 end
 
 function NET.Target(_, ask, names)
@@ -608,6 +631,7 @@ end
 function NET.Round(_, ask)
   local st = cur
   if not (st and st.ask == ask) then return false end
+  if st.delayed then return true end
   return wave(st) or reading ~= nil
 end
 
