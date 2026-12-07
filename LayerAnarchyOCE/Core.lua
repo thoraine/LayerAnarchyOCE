@@ -3,7 +3,7 @@ LA.VERSION = C_AddOns.GetAddOnMetadata(ADDON, "Version")
 
 local TITLE = "|cffe8cc6aLayer Anarchy OCE|r"
 local DEFAULTS = {
-  help = true, hostWhileFlying = true, hostWhileQueued = false, auto = true, autoLeave = true, sound = false, askAutoLayer = false, invitesPerHour = 0,
+  help = true, hostWhileFlying = true, hostWhileQueued = false, hostInCombat = true, auto = true, autoLeave = true, sound = false, askAutoLayer = false, invitesPerHour = 0,
   locked = false, scale = 1, opacity = 1, minimized = false, hidden = false, statsWindow = "hour", minimap = false,
 }
 local UNDEFAULTED = { point = true }

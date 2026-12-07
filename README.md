@@ -15,6 +15,7 @@ A Preferred Play region-aware fork of [srhinos/LayerAnarchy](https://github.com/
 - **Auto-leave OFF = off-peak temporary hop mode:**
   - Unticking **Leave the host's group automatically** relaxes region/bounce filtering and network stagger so you can still borrow a cross-region layer during OCE off-peak hours while staying grouped.
 - **Host-side region matching:** When hosting for others on LayerSwap, asks carrying a mismatched `pref` tag are skipped cleanly (`heard ...|s`) instead of inviting players who will bounce back.
+- **Smart host pausing:** Automatically pauses hosting (`Paused (campfire)`) while the `Welcoming Campfire` aura is active, and adds a **Host in combat** option (default On) to pause hosting during combat (`Paused (combat)`).
 - **Bugfixes:**
   - Temporarily paused LayerSwap hosts (`flag == "p"`) are no longer evicted (`host = false`) from the known-host cache.
   - Ghost cross-region layers created right before a bounce-back are dropped cleanly instead of lingering in the layer dropdown.

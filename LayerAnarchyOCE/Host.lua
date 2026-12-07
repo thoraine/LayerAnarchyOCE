@@ -93,6 +93,27 @@ end
 local FINDER_BUSY = { queued = true, listed = true, rolecheck = true, proposal = true }
 local BATTLEGROUND_BUSY = { queued = true, confirm = true }
 local QUEUE_EVENTS = { "LFG_UPDATE", "LFG_LIST_ACTIVE_ENTRY_UPDATE", "UPDATE_BATTLEFIELD_STATUS" }
+local COMBAT_EVENTS = { "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED", "ADDON_RESTRICTION_STATE_CHANGED" }
+local CAMPFIRE_AURA = "Welcoming Campfire"
+
+local wasCamping = false
+
+-- WoW Forever's Welcoming Campfire buff is a short-lived rest/social buff near a campfire; pause hosting while active
+local function atCampfire()
+  if not C_UnitAuras then return false end
+  if C_UnitAuras.GetAuraDataBySpellName then
+    local ok, aura = pcall(C_UnitAuras.GetAuraDataBySpellName, "player", CAMPFIRE_AURA, "HELPFUL")
+    if ok then return LA.Safe(aura) ~= nil end
+  end
+  if C_UnitAuras.GetAuraDataByIndex then
+    for i = 1, 40 do
+      local ok, aura = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
+      if not (ok and aura) then break end
+      if LA.Safe(aura.name) == CAMPFIRE_AURA then return true end
+    end
+  end
+  return false
+end
 
 -- a guest joining the group takes the host off a group finder listing or out of a battleground queue
 local function queued()
@@ -110,8 +131,10 @@ local function blocked()
   if LA.disabled or not LA.Setting("help") then return "off" end
   if IsInInstance() then return "instance" end
   if not LA.Setting("hostWhileQueued") and queued() then return "queued" end
+  if not LA.Setting("hostInCombat") and LA.CombatLocked() then return "combat" end
   -- forming a group while the layer is closing makes the game move us at once
   if LA.Closing() then return "closing" end
+  if atCampfire() then return "campfire" end
   if UnitOnTaxi("player") and not LA.Setting("hostWhileFlying") then return "flying" end
   if LA.Swap.Busy() then return "swapping" end
   local ours, liftsAt = groupIsOurs()
@@ -348,6 +371,18 @@ local function onControlGained()
   for _, sec in ipairs(TAXI_RECHECKS) do LA.After(sec, LA.Refresh) end
 end
 
+local function onPlayerAura()
+  local now = atCampfire()
+  if now ~= wasCamping then
+    wasCamping = now
+    LA.Refresh()
+  end
+end
+
+local function onCombatChanged()
+  if not LA.Setting("hostInCombat") then LA.Refresh() end
+end
+
 local function restore()
   local saved = LA.char.host or {}
   LA.char.host = saved
@@ -371,4 +406,13 @@ function Host.Init()
   LA.On("PLAYER_CONTROL_LOST", LA.Refresh)
   LA.On("PLAYER_CONTROL_GAINED", onControlGained)
   for _, event in ipairs(QUEUE_EVENTS) do LA.On(event, LA.Refresh) end
+  for _, event in ipairs(COMBAT_EVENTS) do LA.On(event, onCombatChanged) end
+  wasCamping = atCampfire()
+  local auraFrame = CreateFrame("Frame")
+  if auraFrame.RegisterUnitEvent then
+    auraFrame:RegisterUnitEvent("UNIT_AURA", "player")
+    auraFrame:SetScript("OnEvent", onPlayerAura)
+  else
+    LA.On("UNIT_AURA", function(_, unit) if unit == "player" then onPlayerAura() end end)
+  end
 end

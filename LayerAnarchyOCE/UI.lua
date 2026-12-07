@@ -68,6 +68,7 @@ local OPTIONS = {
   { "Host while flying", "hostWhileFlying", "Keep hosting on a flight path. Off: hosting pauses until you land." },
   { "Host while queued", "hostWhileQueued", "Keep hosting while you're queued or listed in the group finder or for a "
     .. "battleground. A guest joining your group can drop you from the queue." },
+  { "Host in combat", "hostInCombat", "Keep hosting while you're in combat. Off: hosting pauses until combat ends." },
   { "Accept invites automatically", "auto", "During a swap, accept the host's invite for you. Off: the game's invite "
     .. "popup appears and you accept it yourself. With Gamepad UI on, you always accept it yourself." },
   { "Leave the host's group automatically", "autoLeave", "Leave the host's group 3 seconds after you're moved. "
