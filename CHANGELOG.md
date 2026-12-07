@@ -10,6 +10,7 @@
 - Fixed: temporarily paused hosts (`heard ...|p`) no longer lose `host = true` in the known-host book.
 - Fixed: bounced swaps drop their provisional ghost layer instead of leaving a dead cross-region layer in the dropdown.
 - Added guild-roster OCE discovery: scans online guildmates in your current zone and sends silent `LayerSwap` addon whispers immediately at swap start (bypassing the 50-player `/who` cap while leaving non-addon manual guild invites untouched).
+- Improved crowded-zone `/who` splitting: when a zone hits the 50-player cap, follow-up searches cycle through your own level bracket (if under 60), `60-60` split by class, non-60 level bands (`1-29`, `30-44`, `45-59`), and whole-zone class slices instead of only single-class whole-zone queries.
 - Disabled AutoLayer channel auto-join by default (`askAutoLayer = false`) and made it lazy 12s-fallback only when enabled, saving 4 dead chat channel slots on login while keeping guild-chat `layer` hosting intact.
 - Diagnostics (`/la diag`) now report Preferred Play mode, cached matching/mismatched/bounced host counts, and declined other-region/bounced invites.
 

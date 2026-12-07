@@ -10,6 +10,7 @@ local WHO_WAIT, WHO_LATE_FOR, WHO_REUSE, WHO_MAX, WHO_GAP, GUILD_ROSTER_GAP = 5,
 local THROTTLED = Enum.SendAddonMessageResult.AddonMessageThrottle
 local WHO_ORIGIN = Enum.SocialWhoOrigin.Social
 local WHO_LISTS = { "LFGWhoListFrame", "FriendsFrame" }
+local WHO_LEVEL_BANDS = { "1-29", "30-44", "45-59" }
 
 local who = { round = 0, muted = {} }
 local classes
@@ -38,14 +39,38 @@ local function classIDs()
   return classes
 end
 
-local function whoFilters(zone, round)
-  local filters = { classIDs = {}, raceIDs = {}, uiMapIDs = { zone } }
-  if round == 0 then return filters end
+local function whoSlices()
+  local slices = { {} }
+  local lvl = UnitLevel and LA.Safe(UnitLevel("player"))
+  if lvl and lvl >= 1 and lvl < 60 then
+    local low, high = math.max(1, lvl - 4), math.min(59, lvl + 4)
+    slices[#slices + 1] = { band = low .. "-" .. high }
+  end
   local ids = classIDs()
-  local keep = ids[(round - 1) % #ids + 1]
-  -- the filter lists classes to leave out
   for _, id in ipairs(ids) do
-    if id ~= keep then filters.classIDs[#filters.classIDs + 1] = id end
+    slices[#slices + 1] = { band = "60-60", keep = id }
+  end
+  for _, band in ipairs(WHO_LEVEL_BANDS) do
+    slices[#slices + 1] = { band = band }
+  end
+  for _, id in ipairs(ids) do
+    slices[#slices + 1] = { keep = id }
+  end
+  return slices
+end
+
+local function whoQuery(zoneName, slice)
+  local q = WHO_TAG_ZONE .. '"' .. zoneName .. '"'
+  if slice and slice.band then q = q .. " " .. slice.band end
+  return q
+end
+
+local function whoFilters(zone, slice)
+  local filters = { classIDs = {}, raceIDs = {}, uiMapIDs = { zone } }
+  if not (slice and slice.keep) then return filters end
+  -- the filter lists classes to leave out
+  for _, id in ipairs(classIDs()) do
+    if id ~= slice.keep then filters.classIDs[#filters.classIDs + 1] = id end
   end
   return filters
 end
@@ -79,7 +104,7 @@ end
 
 local function advanceRound(num, total)
   local full = total > num or num >= WHO_MAX
-  if full or who.round > 0 then who.round = (who.round + 1) % (#classIDs() + 1) end
+  if full or who.round > 0 then who.round = (who.round + 1) % #whoSlices() end
 end
 
 local function whoNames(num, zoneName)
@@ -118,12 +143,14 @@ local function sendWho(p)
   LA.On("WHO_LIST_UPDATE", onWhoList)
   C_FriendList.SetWhoToUi(true)
   who.sentAt = GetTime()
-  local ok, err = pcall(C_FriendList.SendWho, WHO_TAG_ZONE .. '"' .. p.zoneName .. '"', WHO_ORIGIN, whoFilters(p.zone, who.round))
+  local slices = whoSlices()
+  local slice = slices[(who.round % #slices) + 1]
+  local ok, err = pcall(C_FriendList.SendWho, whoQuery(p.zoneName, slice), WHO_ORIGIN, whoFilters(p.zone, slice))
   if not ok then
     LA.Log("error", "who", err)
     return whoDone(p, nil, "error")
   end
-  LA.Log("who", p.zone, who.round)
+  LA.Log("who", p.zone, who.round, slice.band or "all", slice.keep or "all")
   LA.After(WHO_WAIT, whoTimeout, p)
 end
 
