@@ -6,7 +6,7 @@ LA.Swap = Swap
 local ROUND_EVERY, AUTOLAYER_AFTER, END_AFTER, TARGET_WAIT, SAFETY_CAP = 6, 12, 15, 8, 120
 local JOIN_WAIT, VERDICT_AFTER, GIVE_UP, LEAVE_AFTER, MOVED_BACK_WATCH, SETTLE_MARGIN = 10, 3, 15, 3, 6, 3
 local NOTE_FOR, LATE_FOR, SYSTEM_FRESH, BLOCKED_FLASH, STALE_SWAP, LATE_MOVE, CONFIRM_FOR = 6, 90, 3, 4, 120, 10, 5
-local PREF_GRACE, SLOW_TRANSFER, OFFER_WAIT = 0.45, 2.3, 6
+local PREF_GRACE, SLOW_TRANSFER, OFFER_WAIT = 0.75, 2.3, 6
 local INVITE_SOUND_FILE = 567451
 local SHARDING = Enum.PhaseReason.Sharding
 
@@ -520,6 +520,7 @@ end
 
 local function acceptNow(s)
   cancelPrefCheck(s)
+  abandonedAt = nil
   LA.Stats.Note("invite")
   pcall(AcceptGroup)
   hidePopup(true)
@@ -536,13 +537,31 @@ end
 
 function Swap.OnHostPref(key, pair)
   local s = cur
-  if not (s and s.phase == "checking" and s.hostKey == key) then return end
-  cancelPrefCheck(s)
-  if LA.Pref.Strict() and LA.Pref.Match(pair) == false then
+  if not (s and s.hostKey == key) then return end
+  local mismatch = LA.Pref.Strict() and LA.Pref.Match(pair) == false
+  if s.phase == "checking" then
+    cancelPrefCheck(s)
+    if mismatch then
+      decline(s.host, "other region")
+      return retry("region", "Other region – retrying")
+    end
+    return acceptNow(s)
+  end
+  if not mismatch then return end
+  if s.phase == "invited" then
     decline(s.host, "other region")
     return retry("region", "Other region – retrying")
   end
-  acceptNow(s)
+  if s.phase == "joining" or s.phase == "joined" then
+    LA.Log("abort", s.host, "other region")
+    LA.Stats.Note("declined other region")
+    if IsInGroup() then
+      leave(s, "region")
+    else
+      abandonedAt = GetTime()
+    end
+    retry("region", "Other region – retrying")
+  end
 end
 
 local function take(s, name, key, crossShard)
@@ -631,7 +650,14 @@ local function onJoined()
     abandonedAt = nil
     return
   end
-  if not awaitingJoin(s) or not IsInGroup() then return end
+  if not awaitingJoin(s) then
+    if abandonedAt and GetTime() - abandonedAt < JOIN_WAIT and IsInGroup() then
+      abandonedAt = nil
+      LA.LeaveGroup("region")
+    end
+    return
+  end
+  if not IsInGroup() then return end
   cancelPrefCheck(s)
   setPhase(s, "joined")
   local unit = LA.UnitFor(s.hostKey)
@@ -716,7 +742,7 @@ local function onGroupLeft()
 end
 
 local function onRoster()
-  if cur and awaitingJoin(cur) and IsInGroup() then onJoined() end
+  if cur and (awaitingJoin(cur) or abandonedAt) and IsInGroup() then onJoined() end
 end
 
 local function onSystem(_, text)

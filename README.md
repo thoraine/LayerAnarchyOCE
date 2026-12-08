@@ -10,7 +10,7 @@ A Preferred Play region-aware fork of [srhinos/LayerAnarchy](https://github.com/
   - **Slow-transfer & bounce recovery:** If an unknown-region host takes `>= 2.3s` to transfer you (a cross-region bounce signature), a warning with a one-click **Keep group** button lets you cancel auto-leave for that swap. If you do bounce back with Auto-leave on, a one-click **Stay grouped** button flips Auto-leave off and retries immediately.
   - Known mismatched-region hosts (e.g. `1.1`/`1.2` when you're `1.5`) are skipped instead of whispered and declined if they invite you.
   - Previously bounced hosts are remembered across reloads/sessions for 7 days (scoped to your current Preferred Play setting, and cleared automatically if a matching `pref` is later heard).
-  - First-time hosts with unknown region wait up to `0.45s` before auto-accept so their accompanying LayerSwap `"pref"` whisper can arrive—catching and declining mismatched hosts before joining or burning your 10/hr zone swap cap.
+  - First-time hosts with unknown region wait up to `0.75s` before auto-accept so their accompanying LayerSwap `"pref"` whisper can arrive—catching and declining mismatched hosts before joining (and leaving immediately if a late mismatch arrives before transfer) so you don't burn your 10/hr zone swap cap.
   - `VoidNet` and `Forever Layer Hop` (which don't carry Preferred Play tags) stagger 4 seconds behind `LayerSwap` so matching-region hosts get first shot, while still serving as fallback.
 - **Auto-leave OFF = off-peak temporary hop mode:**
   - Unticking **Leave the host's group automatically** relaxes region/bounce filtering and network stagger so you can still borrow a cross-region layer during OCE off-peak hours while staying grouped.

@@ -4,7 +4,7 @@
 
 - Forked from upstream `srhinos/LayerAnarchy` v0.2.6 as standalone addon `LayerAnarchyOCE` (`LayerAnarchyOCEDB`, `/la`, `/lao`, `/layeranarchyoce`, conflicts cleanly with original `LayerAnarchy`).
 - Added Preferred Play region-aware filtering tied to **Leave the host's group automatically**:
-  - When Auto-leave is **On**: skips and declines known mismatched-region hosts and persistently remembered bounced hosts (7 days, scoped to your current Preferred Play pair), waits up to `0.45s` on unknown-region invites so LayerSwap's `"pref"` tag can arrive before auto-accepting, and staggers `VoidNet` / `Forever Layer Hop` 4s behind `LayerSwap`.
+  - When Auto-leave is **On**: skips and declines known mismatched-region hosts and persistently remembered bounced hosts (7 days, scoped to your current Preferred Play pair), waits up to `0.75s` on unknown-region invites so LayerSwap's `"pref"` tag can arrive before auto-accepting (and leaves immediately if a late mismatch arrives during `joining`/`joined` before transfer), and staggers `VoidNet` / `Forever Layer Hop` 4s behind `LayerSwap`.
   - When Auto-leave is **Off**: relaxes region/bounce blocking and network stagger for temporary cross-region hops during OCE off-peak hours.
 - Host side: skips LayerSwap invites for askers whose `pref` tag differs from your own.
 - Fixed: temporarily paused hosts (`heard ...|p`) no longer lose `host = true` in the known-host book.
