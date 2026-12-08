@@ -6,13 +6,12 @@ local RULES_TAG = "r3"
 local BURST, BURST_GAP, MAX_ASK, MAX_GUILD_ASK, REPLY_WINDOW, HOST_RECENT = 8, 1, 49, 16, 4, 3600
 local HEARD_GAP, LAYER_ID_MAX, EPOCH_MOD = 10, 24, 100
 local PREF_PAIR = 5
-local WHO_WAIT, WHO_LATE_FOR, WHO_REUSE, WHO_MAX, WHO_GAP, GUILD_ROSTER_GAP = 5, 30, 10, 50, 2.5, 60
+local WHO_WAIT, WHO_LATE_FOR, WHO_REUSE, WHO_MAX, WHO_GAP, WHO_RESET_IDLE, WHO_SPARSE, GUILD_ROSTER_GAP = 5, 30, 10, 50, 2.5, 60, 10, 60
 local THROTTLED = Enum.SendAddonMessageResult.AddonMessageThrottle
 local WHO_ORIGIN = Enum.SocialWhoOrigin.Social
 local WHO_LISTS = { "LFGWhoListFrame", "FriendsFrame" }
-local WHO_LEVEL_BANDS = { "1-29", "30-44", "45-59" }
 
-local who = { round = 0, muted = {} }
+local who = { round = 0, cap60 = false, muted = {} }
 local classes
 local onWhoList
 
@@ -46,12 +45,12 @@ local function whoSlices()
     local low, high = math.max(1, lvl - 4), math.min(59, lvl + 4)
     slices[#slices + 1] = { band = low .. "-" .. high }
   end
+  slices[#slices + 1] = { band = "60-60", probe60 = true }
   local ids = classIDs()
-  for _, id in ipairs(ids) do
-    slices[#slices + 1] = { band = "60-60", keep = id }
-  end
-  for _, band in ipairs(WHO_LEVEL_BANDS) do
-    slices[#slices + 1] = { band = band }
+  if who.cap60 then
+    for _, id in ipairs(ids) do
+      slices[#slices + 1] = { band = "60-60", keep = id }
+    end
   end
   for _, id in ipairs(ids) do
     slices[#slices + 1] = { keep = id }
@@ -102,9 +101,13 @@ local function whoTimeout(p)
   LA.After(WHO_LATE_FOR, closeWho, p)
 end
 
-local function advanceRound(num, total)
+local function advanceRound(p, num, total)
   local full = total > num or num >= WHO_MAX
-  if full or who.round > 0 then who.round = (who.round + 1) % #whoSlices() end
+  if p.slice and p.slice.probe60 then who.cap60 = full end
+  if full or who.round > 0 then
+    who.round = (who.round + 1) % #whoSlices()
+    if who.round == 0 then who.cap60 = false end
+  end
 end
 
 local function whoNames(num, zoneName)
@@ -130,7 +133,7 @@ onWhoList = function()
   local num, total = C_FriendList.GetNumWhoResults()
   num, total = LA.Safe(num) or 0, LA.Safe(total) or 0
   LA.Log("who-result", num, total)
-  advanceRound(num, total)
+  advanceRound(p, num, total)
   whoDone(p, whoNames(num, p.zoneName))
 end
 
@@ -145,6 +148,7 @@ local function sendWho(p)
   who.sentAt = GetTime()
   local slices = whoSlices()
   local slice = slices[(who.round % #slices) + 1]
+  p.slice = slice
   local ok, err = pcall(C_FriendList.SendWho, whoQuery(p.zoneName, slice), WHO_ORIGIN, whoFilters(p.zone, slice))
   if not ok then
     LA.Log("error", "who", err)
@@ -171,7 +175,9 @@ function LA.Who(zone, callback)
   local zoneName = info and LA.Safe(info.name)
   if not zoneName or zoneName == "" then return replyLater(callback, nil, "nozone") end
   if who.sentAt and GetTime() - who.sentAt < WHO_GAP then return replyLater(callback, nil, "cooldown") end
-  if who.roundZone ~= zone then who.round, who.roundZone = 0, zone end
+  if who.roundZone ~= zone or (who.sentAt and GetTime() - who.sentAt >= WHO_RESET_IDLE) then
+    who.round, who.roundZone, who.cap60 = 0, zone, false
+  end
   p = { zone = zone, zoneName = zoneName, callbacks = { callback } }
   who.pending = p
   -- SendWho only works inside the click or key press that asked for it, so it can't wait for a timer
@@ -391,7 +397,14 @@ local function searched(st, names)
   if not live(st) then return end
   st.searching = false
   st.more = names ~= nil and who.round ~= 0
-  newBatch(st, names and hostsFirst(names) or knownHosts(st.zone))
+  if not names then return newBatch(st, knownHosts(st.zone)) end
+  if who.round > 0 and #names < WHO_SPARSE then
+    local combined = {}
+    for _, name in ipairs(names) do combined[#combined + 1] = name end
+    for _, name in ipairs(knownHosts(st.zone)) do combined[#combined + 1] = name end
+    return newBatch(st, hostsFirst(combined))
+  end
+  newBatch(st, hostsFirst(names))
 end
 
 local function onHeard(sender, key, asker, layer, zone, flag)
