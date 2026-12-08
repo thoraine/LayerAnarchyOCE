@@ -6,9 +6,9 @@ local _, LA = ...
 local Pref = {}
 LA.Pref = Pref
 
-local DAY = 86400
+local HOUR, DAY = 3600, 86400
 local PREF_KEEP, PREF_MAX = 7 * DAY, 9999
-local BOUNCE_KEEP, BOUNCE_MAX = 7 * DAY, 300
+local BOUNCE_KEEP, MATCH_BOUNCE_KEEP, BOUNCE_MAX = 7 * DAY, HOUR, 300
 local EMPTY = {}
 
 local prefRequested, prefLogged
@@ -88,7 +88,6 @@ end
 function Pref.Remember(key, pair)
   if not (key and pair) then return end
   livePrefs[key] = { pref = pair, at = time() }
-  if Pref.Match(pair) == true then Pref.ClearBounce(key) end
 end
 
 function Pref.NoteBounce(key)
@@ -103,7 +102,8 @@ function Pref.Bounced(key)
   local b = key and LA.db and LA.db.bounced
   local e = b and b[key]
   if type(e) ~= "table" or not e.at then return false end
-  if time() - e.at >= BOUNCE_KEEP then
+  local ttl = Pref.Status(key) == "match" and MATCH_BOUNCE_KEEP or BOUNCE_KEEP
+  if time() - e.at >= ttl then
     b[key] = nil
     return false
   end
@@ -114,10 +114,7 @@ end
 
 function Pref.Blocked(key)
   if not key then return false end
-  local status = Pref.Status(key)
-  if status == "mismatch" then return true end
-  if status == "match" then return false end
-  return Pref.Bounced(key)
+  return Pref.Status(key) == "mismatch" or Pref.Bounced(key)
 end
 
 function Pref.Summary()

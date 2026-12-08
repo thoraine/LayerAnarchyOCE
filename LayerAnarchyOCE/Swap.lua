@@ -602,7 +602,7 @@ local function handled(name, key, friend, cross)
         LA.Each("OnHostFailed", s, "region", name)
         return true
       end
-      if status ~= "match" and LA.Pref.Bounced(key) then
+      if LA.Pref.Bounced(key) then
         decline(name, "moved back")
         refuse(s, key)
         LA.Each("OnHostFailed", s, "bounced", name)

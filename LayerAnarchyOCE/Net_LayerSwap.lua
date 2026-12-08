@@ -220,7 +220,7 @@ local function hostsFirst(names)
       seen[key] = true
       local e = book.entries[key]
       local status = LA.Pref.Status(key)
-      local bounced = status ~= "match" and LA.Pref.Bounced(key)
+      local bounced = LA.Pref.Bounced(key)
       if status == "mismatch" or bounced then
         if not strict then otherRegion[#otherRegion + 1] = name end
       elseif e and e.host then
@@ -247,11 +247,11 @@ local function knownHosts(zone)
   for _, e in ipairs(hosts) do
     local key = LA.NameKey(e.name)
     local status = LA.Pref.Status(key)
-    local bounced = status ~= "match" and LA.Pref.Bounced(key)
-    if status == "match" then
-      matched[#matched + 1] = e.name
-    elseif status == "mismatch" or bounced then
+    local bounced = LA.Pref.Bounced(key)
+    if status == "mismatch" or bounced then
       if not strict then otherRegion[#otherRegion + 1] = e.name end
+    elseif status == "match" then
+      matched[#matched + 1] = e.name
     else
       unknown[#unknown + 1] = e.name
     end
@@ -284,7 +284,7 @@ local function guildInZone(zone)
         seen[key] = true
         local e = book.entries[key]
         local status = LA.Pref.Status(key)
-        local bounced = status ~= "match" and LA.Pref.Bounced(key)
+        local bounced = LA.Pref.Bounced(key)
         if status == "mismatch" or bounced then
           if not strict then otherRegion[#otherRegion + 1] = name end
         elseif status == "match" then
